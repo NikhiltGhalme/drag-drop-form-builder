@@ -1,64 +1,184 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400"></a></p>
+# Form Builder — Frontend UI Assignment
 
-<p align="center">
-<a href="https://travis-ci.org/laravel/framework"><img src="https://travis-ci.org/laravel/framework.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A drag-and-drop **Form Builder** built inside the provided Laravel project. Drag
+field types from the right-hand palette onto the canvas, configure each field,
+reorder by dragging, duplicate/delete, preview the live form, and export the
+form as a JSON schema.
 
-## About Laravel 
+> Built within the supplied Laravel app per the assignment — no separate
+> frontend framework, no extra build pipeline.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Setup
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+No build step is required. The app runs with `php artisan serve` out of the box.
 
-## Learning Laravel
+```bash
+composer install        # or: composer upgrade
+php artisan serve
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Then open <http://127.0.0.1:8000>. The form builder is the home route (`/`).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 1500 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+**Requirements:** PHP 8.0+ (tested on PHP 8.4). Internet access is needed on
+first load because Tailwind CSS and SortableJS are loaded via CDN (see below).
 
-## Laravel Sponsors
+---
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+## Tech choices & rationale
 
-### Premium Partners
+### Drag-and-drop: [SortableJS](https://sortablejs.github.io/Sortable/)
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
+| Why | Detail |
+| --- | --- |
+| Zero-dependency, framework-agnostic | Works with plain DOM — no Vue/React needed, fits a Blade project. |
+| First-class reordering | Handles the "drag the move-handle to reorder" requirement natively (`handle`, `animation`, ghost classes) with correct edge cases (auto-scroll, touch). |
+| Tiny (~45 KB) and CDN-friendly | No `npm install` / `npm run dev`, keeping the "runs with `php artisan serve`, no extra config" promise. |
 
-## Contributing
+**Split responsibility (deliberate):**
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+- **Palette → canvas** (adding a field) uses the **native HTML5 Drag & Drop API**.
+  The drop creates a *new* model entry — it should not move a DOM node — so
+  native DnD is the cleaner fit and also gives the blue drag-over canvas
+  highlight for free.
+- **Reordering within the canvas** uses **SortableJS** with a dedicated drag
+  handle. On drop, the field-order array is re-sorted to match the DOM, then
+  state is persisted.
 
-## Code of Conduct
+### Styling: Tailwind CSS (Play CDN)
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Tailwind is loaded via the Play CDN (`cdn.tailwindcss.com`). This satisfies the
+"Tailwind CSS, no inline style soup" requirement **without** adding a Node build
+step, so the grader only needs `php artisan serve`. In a production app this
+would be compiled via the Tailwind CLI/PostCSS; the CDN is the right trade-off
+for a build-free assignment deliverable.
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Architecture
 
-## License
+Single source of truth, used by Blade **and** JS:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```
+config/form_builder.php          → field registry: every type, its group, icon,
+                                    and which option controls ("caps") it supports
+```
+
+`caps` drives, in one place, which Field Options controls appear per field type
+(placeholder / min-max / options / default), exactly matching the spec's
+per-type rules.
+
+```
+resources/views/
+├── layouts/form-builder.blade.php          Clean layout (Tailwind + SortableJS)
+├── form.blade.php                          Page: header, tabs, canvas, palette, footer
+└── components/
+    ├── ui/                                 Reusable primitives — no raw inputs anywhere
+    │   ├── input / textarea / select / checkbox / button / icon
+    └── form-builder/
+        ├── palette.blade.php               Draggable tiles (generated from registry)
+        ├── field-options.blade.php         Config panel (controls gated by data-cap)
+        └── canvas-templates.blade.php      <template> card + field previews, cloned by JS
+
+public/js/form-builder.js                   State, DnD, config, serialization, bonuses
+```
+
+**Key principle:** field markup is *never* assembled as HTML strings in
+JavaScript. Every card and preview widget is authored as a Blade `<template>`
+and **cloned** at runtime — so all form-field elements come from Blade
+components, as required.
+
+---
+
+## Features
+
+**Required**
+- Form title (max 200, live counter) + submission URL label
+- Form Editor / Settings tabs (Editor functional)
+- Dashed drop canvas with empty state
+- Add Fields / Field Options sub-tabs; palette in a 2-column grid
+- All 18 field types, draggable; the documented set is fully droppable + configurable
+- Placed-field card with **drag handle, edit, duplicate, delete** actions
+- Drag-to-reorder via the handle
+- Edit → opens Field Options, **live** preview updates
+- Per-type config: Label, Placeholder, Min/Max chars, Options (add/remove),
+  Required, CSS Class, Default value, Remove Element
+- **Next** logs + displays the form JSON schema
+- Responsive down to 1024 px
+
+**Bonus (implemented)**
+- ↶ / ↷ **Undo / Redo** (Ctrl+Z / Ctrl+Y)
+- 👁 **Form Preview Mode** — renders the built form as a live, interactive HTML form
+- **LocalStorage persistence** — state survives a refresh
+- **Inline delete confirmation**
+- **Drag-over visual feedback** — canvas highlights blue on drag-over
+
+---
+
+## Sample JSON output
+
+What the **Next** button produces (and logs to the console) for a small form:
+
+```json
+{
+  "title": "Contact Us",
+  "submissionUrl": "http://127.0.0.1:8000/forms/submit",
+  "fields": [
+    {
+      "id": "fld_lz9k2a_0",
+      "type": "text",
+      "label": "Full Name",
+      "required": true,
+      "placeholder": "Jane Doe",
+      "maxLength": 80
+    },
+    {
+      "id": "fld_lz9k3b_1",
+      "type": "email",
+      "label": "Email Address",
+      "required": true,
+      "placeholder": "you@example.com"
+    },
+    {
+      "id": "fld_lz9k4c_2",
+      "type": "dropdown",
+      "label": "Subject",
+      "required": false,
+      "options": ["Sales", "Support", "Billing"]
+    },
+    {
+      "id": "fld_lz9k5d_3",
+      "type": "checkbox",
+      "label": "Interests",
+      "required": false,
+      "options": ["Product news", "Offers"]
+    },
+    {
+      "id": "fld_lz9k6e_4",
+      "type": "date",
+      "label": "Preferred Contact Date",
+      "required": false
+    }
+  ]
+}
+```
+
+The serializer emits only the keys relevant to each field type (driven by the
+registry `caps`), so the schema stays clean.
+
+---
+
+## Assumptions
+
+- **Settings tab** is intentionally non-functional (spec: only Form Editor needs
+  to work) — it shows a placeholder.
+- The builder replaces the original Bootstrap/AdminLTE admin chrome with a
+  focused, self-contained Tailwind page; the LMS sidebar/footer were irrelevant
+  to a form-builder tool and conflicted with the "no style soup" requirement.
+- Canvas field previews are **disabled** (they represent the form being *built*,
+  not filled). The **Preview** modal renders the enabled, interactive version.
+- `State` / `City` options are illustrative samples; no API is wired (spec: no
+  API calls / no backend).
+- Tailwind & SortableJS load from CDN to honour "runs with `php artisan serve`,
+  no extra config steps."
